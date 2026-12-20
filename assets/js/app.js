@@ -10,6 +10,32 @@
   const BASE = document.documentElement.dataset.base || "";
   const FINE_POINTER = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
+  function shortUrlLabel(url, fallback) {
+    if (!url) return fallback || "e6nola.github.io";
+    return String(url).replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  }
+
+  function stageHtml(opts) {
+    const theme = opts.theme === "light" ? "stage-canvas--light" : "stage-canvas--dark";
+    const extra = opts.extraClass ? " " + opts.extraClass : "";
+    const winExtra = opts.compact ? " stage-window--compact" : "";
+    const chromeExtra = opts.compact ? " stage-chrome--compact" : "";
+    const tag = opts.tag ? '<span class="stage-chrome__tag">' + escapeHtml(opts.tag) + "</span>" : "";
+    const lazy = opts.eager ? "" : ' loading="lazy"';
+    return (
+      '<div class="stage-canvas ' + theme + extra + '">' +
+      '<div class="stage-parallax" data-stage-parallax>' +
+      '<div class="stage-window' + winExtra + '">' +
+      '<div class="stage-chrome' + chromeExtra + '">' +
+      '<span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      '<span class="stage-chrome__url">' + escapeHtml(opts.urlLabel || "e6nola.github.io") + "</span>" +
+      tag +
+      "</div>" +
+      '<img src="' + escapeHtml(opts.src) + '" alt="' + escapeHtml(opts.alt || "") + '"' + lazy + ">" +
+      "</div></div></div>"
+    );
+  }
+
   let currentLang = "en";
   let motionEnabled = true;
   try {
@@ -100,10 +126,117 @@
   }
 
   /* =========================================================
-     1. BASELINE DIFFERENCE-BLEND EXPANDING CURSOR
-     - Always inverts overlapping text color via mix-blend-mode: difference
-     - Scales smoothly from ~11px dot -> 44px circle with arrow on clickables
-     - Expands to 64px "details" badge over gallery inspection frames
+     1. GLOBAL ANTI-COLLISION TACTILE POINTER STATE MACHINE
+     - Eliminates double-firing on tabs/chips/buttons
+     - Silences hover while holding/dragging pointer down
+     - Suppresses phantom hover ticks after DOM re-renders
+     - Cancels cleanly when pressing a button, dragging off, and releasing
+     ========================================================= */
+  const CLICKABLE_SEL = 'a, button, [role="tab"], [role="button"], .systems-index__row, .faq-trigger, input[type="submit"], summary';
+  const DETAILS_SEL = '.gallery-card__img-btn, [data-cursor="details"]';
+  const CUSTOM_SOUND_SEL = '#sound-toggle, #lang-toggle, #motion-toggle, #reel-prev, #reel-next, #reel-toggle, #stat-prev, #stat-next, #ms-prev, #ms-next, .faq-tab, .faq-trigger, .filter-chip, [data-archive-tab], [data-gal-cat], [data-jump-case], [data-open-drawer], [data-close-overlay], .drawer__close, [data-copy], [data-scroll-top], #mobile-menu-open';
+
+  let globalPointerDown = false;
+  let globalPressedEl = null;
+  let globalLastHoverKey = null;
+  let suppressHoverUntil = 0;
+
+  function hoverKeyOf(el) {
+    if (!el) return null;
+    if (el.dataset) {
+      if (el.dataset.faqCat) return "faq:" + el.dataset.faqCat;
+      if (el.dataset.filterCat) return "flt:" + el.dataset.filterCat;
+      if (el.dataset.galCat) return "gal:" + el.dataset.galCat;
+      if (el.dataset.archiveTab) return "tab:" + el.dataset.archiveTab;
+      if (el.dataset.jumpCase) return "jmp:" + el.dataset.jumpCase;
+    }
+    if (el.id) return "id:" + el.id;
+    return el;
+  }
+
+  let tactileWired = false;
+  function initTactileAudioHandlers() {
+    if (tactileWired) return;
+    tactileWired = true;
+
+    function resetPointerState() {
+      globalPointerDown = false;
+      globalPressedEl = null;
+    }
+
+    document.addEventListener("pointermove", function (e) {
+      const target = e.target;
+      const detailsEl = target && target.closest ? target.closest(DETAILS_SEL) : null;
+      const interactiveEl = !detailsEl && target && target.closest ? target.closest(CLICKABLE_SEL) : null;
+      const hoveredEl = detailsEl || interactiveEl || null;
+      const key = hoverKeyOf(hoveredEl);
+
+      // Never fire hover ticks while holding/dragging pointer down!
+      if (globalPointerDown) {
+        globalLastHoverKey = key;
+        return;
+      }
+      // Never fire phantom hover ticks immediately after a click/DOM rebuild!
+      if (performance.now() < suppressHoverUntil) {
+        globalLastHoverKey = key;
+        return;
+      }
+
+      if (hoveredEl && key !== globalLastHoverKey) {
+        // Selected Systems rows have their own ultra-crisp rowTick() in renderTrackIndex()
+        if (!hoveredEl.classList.contains("systems-index__row")) {
+          if (detailsEl) {
+            window.SiteSound && window.SiteSound.hoverDetails();
+          } else {
+            window.SiteSound && window.SiteSound.hover();
+          }
+        }
+      }
+      globalLastHoverKey = key;
+    }, { passive: true });
+
+    document.addEventListener("pointerdown", function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      globalPointerDown = true;
+      const target = e.target;
+      if (target && target.closest && target.closest('input[type="range"]')) {
+        globalPressedEl = null;
+        return;
+      }
+      const el = target && target.closest ? target.closest(CLICKABLE_SEL + ", " + DETAILS_SEL) : null;
+      globalPressedEl = el;
+      // Standard buttons/links play crisp tactile pressDown; custom-sound controls play their dedicated click sound only!
+      if (el && !el.closest(CUSTOM_SOUND_SEL)) {
+        window.SiteSound && window.SiteSound.pressDown();
+      }
+    }, { passive: true });
+
+    document.addEventListener("pointerup", function (e) {
+      const target = e.target;
+      const releaseEl = target && target.closest ? target.closest(CLICKABLE_SEL + ", " + DETAILS_SEL) : null;
+      // ONLY play micro spring release if released cleanly on the EXACT SAME button that was pressed!
+      if (globalPressedEl && releaseEl === globalPressedEl && !globalPressedEl.closest(CUSTOM_SOUND_SEL)) {
+        window.SiteSound && window.SiteSound.pressUp();
+      }
+      // Sync hover key cleanly so releasing over a different element never triggers a weird hover tick
+      globalLastHoverKey = hoverKeyOf(releaseEl);
+      suppressHoverUntil = Math.max(suppressHoverUntil, performance.now() + 180);
+      resetPointerState();
+    }, { passive: true });
+
+    document.addEventListener("click", function () {
+      suppressHoverUntil = performance.now() + 240;
+    }, true);
+
+    document.addEventListener("pointercancel", resetPointerState, { passive: true });
+    window.addEventListener("blur", resetPointerState);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) resetPointerState();
+    });
+  }
+
+  /* =========================================================
+     2. BASELINE DIFFERENCE-BLEND EXPANDING CURSOR (VISUAL ONLY)
      ========================================================= */
   let cursorCleanup = null;
   function initCursorLens() {
@@ -124,9 +257,6 @@
     let targetScale = 0.25, curScale = 0.25;
     let isDown = false;
     let rafId = null;
-
-    const CLICKABLE_SEL = 'a, button, [role="tab"], [role="button"], .systems-index__row, .faq-trigger, input[type="submit"], summary';
-    const DETAILS_SEL = '.gallery-card__img-btn, [data-cursor="details"]';
 
     function loop() {
       cx += (tx - cx) * 0.26;
@@ -186,12 +316,14 @@
     document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerdown", onDown, { passive: true });
     document.addEventListener("pointerup", onUp, { passive: true });
+    document.addEventListener("pointercancel", onUp, { passive: true });
     document.addEventListener("pointerleave", onLeave);
 
     cursorCleanup = function () {
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
       document.removeEventListener("pointerleave", onLeave);
       if (rafId) cancelAnimationFrame(rafId);
     };
@@ -215,6 +347,9 @@
       easing: function (x) { return Math.min(1, 1.001 - Math.pow(2, -10 * x)); },
       smoothWheel: true,
       touchMultiplier: 1.35,
+      prevent: function (node) {
+        return Boolean(node && node.closest && node.closest(".drawer, .mobile-nav, .lightbox"));
+      },
     });
     function raf(time) {
       if (lenis) lenis.raf(time);
@@ -306,10 +441,21 @@
     const footerBottom = document.getElementById("footer-bottom");
 
     let ticking = false;
+    let lastScrollY = window.scrollY || 0;
+    let hasScrolledOnce = false;
+    let wasMorphedDark = false;
+    let lastRatchetBucket = -1;
+    let lastWaveSettled = -1;
+    let wasSheetFull = false;
+    let wasCurtainOpen = false;
 
     function updateFrame() {
       ticking = false;
       const y = window.scrollY || window.pageYOffset;
+      const scrollDelta = Math.abs(y - lastScrollY);
+      const scrollVel = clamp(scrollDelta / 65, 0, 1);
+      if (scrollDelta > 2) hasScrolledOnce = true;
+      lastScrollY = y;
       const vh = window.innerHeight || 900;
       const vw = window.innerWidth || 1440;
       const isDesktop = vw > 1024;
@@ -344,9 +490,14 @@
           const bgP = smoothstep((p - 0.14) / 0.54);
           const cVal = Math.round(208 - bgP * (208 - 19));
           heroStage.style.setProperty("--stage-bg", cVal + "," + cVal + "," + cVal);
-          heroStage.classList.toggle("is-morphed-dark", bgP > 0.45);
-          heroStage.style.setProperty("--stage-line", bgP > 0.45 ? "rgba(255,255,255,0.13)" : "rgba(17,17,17,0.16)");
-          heroStage.style.setProperty("--stage-cross", bgP > 0.45 ? "rgba(255,255,255,0.62)" : "#2a2a2a");
+          const isNowDark = bgP > 0.45;
+          if (hasScrolledOnce && isNowDark !== wasMorphedDark) {
+            window.SiteSound && window.SiteSound.morphLock();
+          }
+          wasMorphedDark = isNowDark;
+          heroStage.classList.toggle("is-morphed-dark", isNowDark);
+          heroStage.style.setProperty("--stage-line", isNowDark ? "rgba(255,255,255,0.13)" : "rgba(17,17,17,0.16)");
+          heroStage.style.setProperty("--stage-cross", isNowDark ? "rgba(255,255,255,0.62)" : "#2a2a2a");
 
           // Exact Golden Section (61.803%, 61.803vh) -> exact live Dark Rail width & 152px horizontal line!
           const gP = easeOutQuart((p - 0.10) / 0.78);
@@ -389,6 +540,11 @@
           const scrubSpan = Math.max(1, rect.height * 0.52);
           const sp = clamp((vh * 0.42 - rect.top) / scrubSpan, 0.08, 1);
           const litCount = Math.round(sp * mainScrubWords.length);
+          const bucket = Math.floor(litCount / 4);
+          if (hasScrolledOnce && scrollDelta > 1 && bucket !== lastRatchetBucket && sp > 0.09 && sp < 0.99) {
+            window.SiteSound && window.SiteSound.scrollRatchet(scrollVel);
+          }
+          lastRatchetBucket = bucket;
           for (let i = 0; i < mainScrubWords.length; i++) {
             const on = i < litCount;
             mainScrubWords[i].classList.toggle("is-lit", on);
@@ -425,6 +581,11 @@
           const sheetP = smoothstep((vh * 0.98 - rect.top) / (vh * 0.65));
           const pct = 61.803 + sheetP * 38.197;
           expandSheet.style.setProperty("--sheet-width", pct.toFixed(3) + "%");
+          const isSheetNowFull = sheetP >= 0.96;
+          if (hasScrolledOnce && isSheetNowFull && !wasSheetFull) {
+            window.SiteSound && window.SiteSound.sheetSettle();
+          }
+          wasSheetFull = isSheetNowFull;
 
           // Exact GSAP timeline translation: stagger 0.024, wordDur 0.42, ease power4.inOut, x: innerWidth -> 0
           const wordProg = clamp((vh * 1.0 - rect.top) / (vh * 0.96), 0, 1);
@@ -433,11 +594,22 @@
           const stagger = 0.024;
           const totalTime = wordDur + Math.max(0, total - 1) * stagger;
           const curTime = wordProg * totalTime;
+          let settledCount = 0;
           for (let i = 0; i < total; i++) {
             const localU = clamp((curTime - i * stagger) / wordDur, 0, 1);
+            if (localU >= 0.90) settledCount++;
             const dx = (1 - easeInOutQuart(localU)) * vw;
             aboutConvergeWords[i].style.transform = dx > 0.4 ? "translate3d(" + dx.toFixed(1) + "px,0,0)" : "none";
           }
+          // Synchronized O-Haptics word-landing cascade!
+          if (hasScrolledOnce && scrollDelta > 1 && lastWaveSettled >= 0 && settledCount !== lastWaveSettled && wordProg > 0.02 && wordProg < 0.995) {
+            const dir = settledCount > lastWaveSettled ? 1 : -1;
+            const landIdx = clamp(dir > 0 ? settledCount - 1 : settledCount, 0, Math.max(0, total - 1));
+            const landEl = aboutConvergeWords[landIdx];
+            const isStrong = Boolean(landEl && landEl.classList.contains("about-word--strong"));
+            window.SiteSound && window.SiteSound.waveSnap(landIdx, isStrong, dir);
+          }
+          lastWaveSettled = settledCount;
         } else {
           expandSheet.style.setProperty("--sheet-width", "100%");
           for (let i = 0; i < aboutConvergeWords.length; i++) {
@@ -446,21 +618,21 @@
         }
       }
 
-      // CHOREOGRAPHY 5: Inner Image Scroll Parallax ([data-parallax], exact Baseline +-10% inside 126% crop)
-      const parallaxNodes = document.querySelectorAll("[data-parallax]");
-      for (let i = 0; i < parallaxNodes.length; i++) {
-        const box = parallaxNodes[i];
-        const inner = box.firstElementChild;
-        if (!inner) continue;
+      // CHOREOGRAPHY 5: Uncropped 2D Studio Stage Vertical Glide
+      const stageNodes = document.querySelectorAll("[data-stage-parallax]");
+      for (let i = 0; i < stageNodes.length; i++) {
+        const inner = stageNodes[i];
+        const canvas = inner.parentElement;
+        if (!canvas) continue;
         if (motionEnabled) {
-          const r = box.getBoundingClientRect();
+          const r = canvas.getBoundingClientRect();
           if (r.bottom > -80 && r.top < vh + 80) {
             const norm = clamp((vh - r.top) / (vh + r.height) * 2 - 1, -1, 1);
-            const yPct = -9.5 * norm;
-            inner.style.transform = "translate3d(0," + yPct.toFixed(2) + "%,0)";
+            const yPx = -11 * norm;
+            inner.style.setProperty("--stage-y", yPx.toFixed(1) + "px");
           }
         } else {
-          inner.style.transform = "none";
+          inner.style.setProperty("--stage-y", "0px");
         }
       }
 
@@ -469,6 +641,11 @@
         const r = prefooterEl.getBoundingClientRect();
         // Curtain progress: 0 when prefooter hits top; 1 once scrolled 34vh into curtain lift
         const curtainP = smoothstep((-r.top) / (vh * 0.34));
+        const isCurtainNowOpen = curtainP >= 0.25;
+        if (hasScrolledOnce && isCurtainNowOpen && !wasCurtainOpen) {
+          window.SiteSound && window.SiteSound.curtainReveal();
+        }
+        wasCurtainOpen = isCurtainNowOpen;
         if (siteHeader) {
           siteHeader.classList.toggle("is-in-prefooter", r.top < vh * 0.48);
           siteHeader.classList.toggle("is-hidden-footer", r.top < -20);
@@ -534,15 +711,15 @@
     const slidesHtml = DATA.flagships.map(function (item, idx) {
       return (
         '<div class="hero-reel__slide' + (idx === reelIndex ? " is-active" : "") + '" data-reel-slide="' + idx + '">' +
+        '<div class="hero-reel__slide-frame">' +
         '<img src="' + resolvePath(item.heroImg) + '" alt="' + escapeHtml(pick(item.title)) + '" loading="' + (idx === 0 ? "eager" : "lazy") + '">' +
-        '<div class="hero-reel__scrim"></div>' +
+        "</div>" +
         "</div>"
       );
     }).join("");
 
     const active = DATA.flagships[reelIndex];
     stage.innerHTML =
-      slidesHtml +
       '<div class="hero-reel__topbar">' +
       '<span class="hero-reel__badge">' + escapeHtml(t("reel_badge")) + " · " + active.index + "/05</span>" +
       '<div class="hero-reel__controls">' +
@@ -551,8 +728,9 @@
       '<button type="button" class="hero-reel__ctrl" id="reel-next" aria-label="Next system">&#8594;</button>' +
       "</div>" +
       "</div>" +
+      '<div class="hero-reel__viewport">' + slidesHtml + "</div>" +
       '<div class="hero-reel__bottombar">' +
-      "<div>" +
+      '<div class="hero-reel__meta">' +
       '<div class="hero-reel__meta-title">' + escapeHtml(pick(active.title)) + "</div>" +
       '<div class="hero-reel__meta-sub">' + escapeHtml(active.domain) + "</div>" +
       "</div>" +
@@ -561,19 +739,19 @@
       '<div class="hero-reel__progress"><div class="hero-reel__progress-bar' + (!reelPaused && motionEnabled ? " is-running" : "") + '"></div></div>';
 
     document.getElementById("reel-prev").addEventListener("click", function () {
-      window.SiteSound && window.SiteSound.tick();
+      window.SiteSound && window.SiteSound.confirm();
       reelIndex = (reelIndex - 1 + DATA.flagships.length) % DATA.flagships.length;
       renderHeroReel();
       scheduleReel();
     });
     document.getElementById("reel-next").addEventListener("click", function () {
-      window.SiteSound && window.SiteSound.tick();
+      window.SiteSound && window.SiteSound.confirm();
       reelIndex = (reelIndex + 1) % DATA.flagships.length;
       renderHeroReel();
       scheduleReel();
     });
     document.getElementById("reel-toggle").addEventListener("click", function () {
-      window.SiteSound && window.SiteSound.tick();
+      window.SiteSound && window.SiteSound.tabStep(reelPaused ? 2 : 0);
       reelPaused = !reelPaused;
       renderHeroReel();
       scheduleReel();
@@ -624,16 +802,33 @@
     }).join("");
 
     const rows = Array.from(list.querySelectorAll(".systems-index__row"));
-    function activateRow(el) {
+    const previewBox = markEl ? markEl.closest(".systems-preview-box") : null;
+    let lastHoveredRowIdx = -1;
+
+    function activateRow(el, idx, playAudio) {
       rows.forEach(function (r) { r.classList.remove("is-active"); });
       el.classList.add("is-active");
       if (markEl) markEl.textContent = el.dataset.monogram;
       if (subEl) subEl.textContent = el.dataset.domain;
+      if (previewBox && idx !== lastHoveredRowIdx) {
+        previewBox.style.transform = "scale(0.95)";
+        requestAnimationFrame(function () {
+          previewBox.style.transform = "scale(1)";
+        });
+      }
+      if (playAudio && idx !== lastHoveredRowIdx && !globalPointerDown) {
+        window.SiteSound && window.SiteSound.rowTick(idx);
+      }
+      lastHoveredRowIdx = idx;
     }
 
-    rows.forEach(function (r) {
-      r.addEventListener("mouseenter", function () { activateRow(r); });
-      r.addEventListener("focus", function () { activateRow(r); });
+    list.addEventListener("mouseleave", function () {
+      lastHoveredRowIdx = -1;
+    });
+
+    rows.forEach(function (r, idx) {
+      r.addEventListener("mouseenter", function () { activateRow(r, idx, true); });
+      r.addEventListener("focus", function () { activateRow(r, idx, true); });
     });
   }
 
@@ -669,10 +864,13 @@
         "</div>" +
         '<div class="case-media-row">' +
         '<figure class="case-frame">' +
-        '<div class="parallax-window" data-parallax><div class="parallax-inner">' +
-        '<img src="' + resolvePath(cs.heroImg) + '" alt="' + escapeHtml(pick(cs.title)) + '" loading="lazy">' +
-        "</div></div>" +
-        '<figcaption class="case-frame__cap"><span>' + escapeHtml(cs.heroCaption) + "</span><span>" + cs.index + "</span></figcaption>" +
+        stageHtml({
+          theme: "dark",
+          src: resolvePath(cs.heroImg),
+          alt: pick(cs.title),
+          urlLabel: shortUrlLabel(cs.demo, cs.slug),
+          tag: cs.index + " / 05",
+        }) +
         "</figure>" +
         '<div class="case-side-copy">' +
         "<p>" + escapeHtml(pick(cs.sideNarrative)) + "</p>" +
@@ -681,10 +879,13 @@
         "</div>" +
         '<div class="case-result-row">' +
         '<figure class="case-frame">' +
-        '<div class="parallax-window" data-parallax><div class="parallax-inner">' +
-        '<img src="' + resolvePath(cs.detailImg) + '" alt="' + escapeHtml(cs.detailCaption) + '" loading="lazy">' +
-        "</div></div>" +
-        '<figcaption class="case-frame__cap"><span>' + escapeHtml(cs.detailCaption) + "</span><span>LIVE UI</span></figcaption>" +
+        stageHtml({
+          theme: "dark",
+          src: resolvePath(cs.detailImg),
+          alt: cs.detailCaption,
+          urlLabel: cs.detailCaption,
+          tag: "LIVE UI",
+        }) +
         "</figure>" +
         '<div class="case-metrics">' +
         '<div class="case-metric__kicker">' + (currentLang === "id" ? "ARSITEKTUR & CAKUPAN" : "ARCHITECTURE & SCOPE") + "</div>" +
@@ -701,8 +902,8 @@
       }).join("");
       jumpWrap.querySelectorAll("[data-jump-case]").forEach(function (btn) {
         btn.addEventListener("click", function () {
-          window.SiteSound && window.SiteSound.tick();
           const idx = Number(btn.dataset.jumpCase);
+          window.SiteSound && window.SiteSound.dialDetent(idx);
           const el = document.querySelector('[data-case-index="' + idx + '"]');
           if (el) scrollToTarget(el);
         });
@@ -748,6 +949,7 @@
           const idx = Number(entry.target.dataset.caseIndex);
           if (!Number.isNaN(idx) && idx !== activeCaseIndex) {
             updateWorkRail(idx);
+            window.SiteSound && window.SiteSound.dialDetent(idx);
           }
         }
       });
@@ -789,9 +991,9 @@
       return '<button type="button" class="faq-tab" role="tab" aria-selected="' + (c.id === faqCategory ? "true" : "false") + '" data-faq-cat="' + c.id + '">' + escapeHtml(c.label) + "</button>";
     }).join("");
 
-    tabsWrap.querySelectorAll(".faq-tab").forEach(function (btn) {
+    tabsWrap.querySelectorAll(".faq-tab").forEach(function (btn, tabIdx) {
       btn.addEventListener("click", function () {
-        window.SiteSound && window.SiteSound.tick();
+        window.SiteSound && window.SiteSound.tabStep(tabIdx);
         faqCategory = btn.dataset.faqCat;
         renderFaq();
       });
@@ -813,9 +1015,9 @@
 
     listWrap.querySelectorAll(".faq-trigger").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        window.SiteSound && window.SiteSound.tick();
         const item = btn.closest(".faq-item");
         const willOpen = !item.classList.contains("is-open");
+        window.SiteSound && window.SiteSound.tabStep(willOpen ? 3 : 0);
         item.classList.toggle("is-open", willOpen);
         btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
       });
@@ -848,6 +1050,7 @@
 
   function closeAllOverlays(silent) {
     const scrim = document.getElementById("drawer-scrim");
+    const hadOpen = Boolean(document.querySelector(".drawer.is-open, .mobile-nav.is-open, .lightbox.is-open"));
     if (scrim) scrim.classList.remove("is-open");
     document.querySelectorAll(".drawer, .mobile-nav, .lightbox").forEach(function (el) {
       el.classList.remove("is-open");
@@ -855,6 +1058,9 @@
     });
     document.body.style.overflow = "";
     if (lenis) lenis.start();
+    if (!silent && hadOpen) {
+      window.SiteSound && window.SiteSound.drawerClose();
+    }
     if (!silent && lastTrigger && typeof lastTrigger.focus === "function") {
       lastTrigger.focus();
     }
@@ -896,18 +1102,18 @@
       '<div id="archive-count" class="section-kicker section-kicker--light"></div>' +
       '<div id="archive-list" class="archive-list"></div>';
 
-    body.querySelectorAll("[data-archive-tab]").forEach(function (b) {
+    body.querySelectorAll("[data-archive-tab]").forEach(function (b, tabIdx) {
       b.addEventListener("click", function () {
-        window.SiteSound && window.SiteSound.tick();
+        window.SiteSound && window.SiteSound.tabStep(tabIdx);
         archiveTab = b.dataset.archiveTab;
         archiveQuery = "";
         renderArchiveBody();
       });
     });
 
-    body.querySelectorAll("[data-filter-cat]").forEach(function (b) {
+    body.querySelectorAll("[data-filter-cat]").forEach(function (b, chipIdx) {
       b.addEventListener("click", function () {
-        window.SiteSound && window.SiteSound.tick();
+        window.SiteSound && window.SiteSound.tabStep(chipIdx);
         if (isProj) projCat = b.dataset.filterCat;
         else certCat = b.dataset.filterCat;
         renderArchiveBody();
@@ -1008,7 +1214,7 @@
     body.querySelectorAll("[data-copy]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         const val = btn.dataset.copy;
-        window.SiteSound && window.SiteSound.tick();
+        window.SiteSound && window.SiteSound.confirm();
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(val).catch(function () {});
         }
@@ -1036,9 +1242,9 @@
         filters.innerHTML = cats.map(function (c) {
           return '<button type="button" class="discipline-pill" style="cursor:pointer;background:' + (c.id === activeCat ? "#ffffff" : "transparent") + ";color:" + (c.id === activeCat ? "#111111" : "#c8c8c8") + '" data-gal-cat="' + c.id + '">' + escapeHtml(c.label) + "</button>";
         }).join("");
-        filters.querySelectorAll("[data-gal-cat]").forEach(function (b) {
+        filters.querySelectorAll("[data-gal-cat]").forEach(function (b, chipIdx) {
           b.addEventListener("click", function () {
-            window.SiteSound && window.SiteSound.tick();
+            window.SiteSound && window.SiteSound.tabStep(chipIdx);
             activeCat = b.dataset.galCat;
             paint();
           });
@@ -1049,9 +1255,15 @@
         return (
           '<article class="gallery-card">' +
           '<button type="button" class="gallery-card__img-btn" data-cursor="details" data-lb-src="' + resolvePath(g.img) + '" data-lb-cap="' + escapeHtml(pick(g.title)) + '">' +
-          '<div class="parallax-window" data-parallax><div class="parallax-inner">' +
-          '<img src="' + resolvePath(g.img) + '" alt="' + escapeHtml(pick(g.title)) + '" loading="lazy">' +
-          "</div></div>" +
+          stageHtml({
+            theme: "dark",
+            extraClass: "stage-canvas--compact",
+            compact: true,
+            src: resolvePath(g.img),
+            alt: pick(g.title),
+            urlLabel: shortUrlLabel(g.demo, g.title.en),
+            tag: String(i + 1).padStart(2, "0"),
+          }) +
           "</button>" +
           '<div class="gallery-card__meta">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">' +
@@ -1090,6 +1302,7 @@
     lb.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
     if (lenis) lenis.stop();
+    window.SiteSound && window.SiteSound.drawerOpen();
     const lbClose = lb.querySelector("[data-close-overlay]");
     if (lbClose) lbClose.focus();
     const lens = document.getElementById("cursor-lens");
@@ -1148,10 +1361,27 @@
       '<a href="' + BASE + '#work" style="text-decoration:underline">' + (currentLang === "id" ? "Kembali ke semua studi kasus" : "Back to all case studies") + "</a>" +
       "</div></div></aside>" +
       '<div class="cs-main">' +
-      '<figure class="case-frame"><img src="' + resolvePath(cs.heroImg) + '" alt="' + escapeHtml(pick(cs.title)) + '"><figcaption class="case-frame__cap"><span>' + escapeHtml(cs.heroCaption) + "</span><span>01</span></figcaption></figure>" +
+      '<figure class="case-frame">' +
+      stageHtml({
+        theme: "light",
+        eager: true,
+        src: resolvePath(cs.heroImg),
+        alt: pick(cs.title),
+        urlLabel: shortUrlLabel(cs.demo, cs.slug),
+        tag: "01",
+      }) +
+      "</figure>" +
       '<section class="cs-section"><h2>' + (currentLang === "id" ? "01. Masalah Operasional" : "01. Operational Problem") + "</h2><p>" + escapeHtml(pick(cs.deepDive.problem)) + "</p></section>" +
       '<section class="cs-section"><h2>' + (currentLang === "id" ? "02. Arsitektur & Model Data" : "02. Architecture & Data Model") + "</h2><p>" + escapeHtml(pick(cs.deepDive.architecture)) + '</p><div class="spec-grid">' + metrics + "</div></section>" +
-      '<figure class="case-frame"><img src="' + resolvePath(cs.detailImg) + '" alt="' + escapeHtml(cs.detailCaption) + '"><figcaption class="case-frame__cap"><span>' + escapeHtml(cs.detailCaption) + "</span><span>02</span></figcaption></figure>" +
+      '<figure class="case-frame">' +
+      stageHtml({
+        theme: "light",
+        src: resolvePath(cs.detailImg),
+        alt: cs.detailCaption,
+        urlLabel: cs.detailCaption,
+        tag: "02",
+      }) +
+      "</figure>" +
       '<section class="cs-section"><h2>' + (currentLang === "id" ? "03. Poin Implementasi Kunci" : "03. Key Implementation Details") + '</h2><ul class="cs-bullets">' + bullets + "</ul></section>" +
       '<div style="padding-top:28px;border-top:1px solid var(--line-on-white);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px">' +
       '<div><div class="section-kicker section-kicker--light">' + (currentLang === "id" ? "STUDI KASUS BERIKUTNYA" : "NEXT CASE STUDY") + '</div><div style="font-size:22px;font-weight:600;margin-top:4px">' + escapeHtml(pick(nextCs.title)) + "</div></div>" +
@@ -1254,14 +1484,120 @@
       });
     }
 
+    const soundControl = document.getElementById("sound-control");
     const soundBtn = document.getElementById("sound-toggle");
+    const soundPopover = document.getElementById("sound-popover");
+    const soundSlider = document.getElementById("sound-volume");
+    const soundValEl = document.getElementById("sound-vol-val");
+
     if (soundBtn && window.SiteSound) {
+      let popOpen = false;
+      let idleTimer = null;
+      let leaveTimer = null;
+      let isDraggingSlider = false;
+      let lastTickStep = -1;
+
+      function clearPopTimers() {
+        clearTimeout(idleTimer);
+        clearTimeout(leaveTimer);
+      }
+
+      function hideSoundPopover() {
+        if (!popOpen || !soundPopover) return;
+        popOpen = false;
+        isDraggingSlider = false;
+        clearPopTimers();
+        soundPopover.classList.remove("is-open");
+        soundPopover.setAttribute("aria-hidden", "true");
+      }
+
+      function scheduleIdleHide(ms) {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(function () {
+          if (!isDraggingSlider) hideSoundPopover();
+        }, ms || 2600);
+      }
+
+      function showSoundPopover() {
+        if (!soundPopover) return;
+        popOpen = true;
+        clearPopTimers();
+        soundPopover.classList.add("is-open");
+        soundPopover.setAttribute("aria-hidden", "false");
+        scheduleIdleHide(2600);
+      }
+
+      function syncVolUi(vol) {
+        const pct = Math.round(vol * 100);
+        if (soundSlider) soundSlider.value = String(pct);
+        if (soundValEl) soundValEl.textContent = pct + "%";
+      }
+
       soundBtn.setAttribute("aria-pressed", window.SiteSound.isEnabled() ? "true" : "false");
+      syncVolUi(window.SiteSound.getVolume());
+
       soundBtn.addEventListener("click", function () {
         const on = window.SiteSound.toggle();
         soundBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        if (on) {
+          showSoundPopover();
+        } else {
+          hideSoundPopover();
+        }
       });
+
+      if (soundControl && soundPopover) {
+        soundControl.addEventListener("pointerenter", function () {
+          if (!popOpen) return;
+          clearPopTimers();
+        });
+        soundControl.addEventListener("pointerleave", function () {
+          if (!popOpen || isDraggingSlider) return;
+          clearTimeout(leaveTimer);
+          leaveTimer = setTimeout(hideSoundPopover, 420);
+        });
+        window.addEventListener("scroll", hideSoundPopover, { passive: true });
+        window.addEventListener("wheel", hideSoundPopover, { passive: true });
+        document.addEventListener("pointerdown", function (e) {
+          if (popOpen && !soundControl.contains(e.target)) {
+            hideSoundPopover();
+          }
+        }, true);
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && popOpen) hideSoundPopover();
+        });
+      }
+
+      if (soundSlider) {
+        soundSlider.addEventListener("pointerdown", function () {
+          isDraggingSlider = true;
+          clearPopTimers();
+        });
+        soundSlider.addEventListener("input", function () {
+          const pct = Number(soundSlider.value);
+          const vol = pct / 100;
+          window.SiteSound.setVolume(vol);
+          syncVolUi(vol);
+          const stepBucket = Math.floor(pct / 6);
+          if (stepBucket !== lastTickStep) {
+            lastTickStep = stepBucket;
+            window.SiteSound.volumeTick(vol);
+          }
+        });
+        soundSlider.addEventListener("change", function () {
+          isDraggingSlider = false;
+          scheduleIdleHide(2000);
+        });
+        window.addEventListener("pointerup", function () {
+          if (isDraggingSlider) {
+            isDraggingSlider = false;
+            scheduleIdleHide(2000);
+          }
+        }, { passive: true });
+      }
     }
+
+    initTactileAudioHandlers();
 
     document.querySelectorAll("[data-open-drawer]").forEach(function (el) {
       el.addEventListener("click", function () {
@@ -1321,13 +1657,13 @@
 
     const spPrev = document.getElementById("stat-prev");
     const spNext = document.getElementById("stat-next");
-    if (spPrev) spPrev.addEventListener("click", function () { window.SiteSound && window.SiteSound.tick(); statIndex = (statIndex + 1) % 2; renderStatPager(); });
-    if (spNext) spNext.addEventListener("click", function () { window.SiteSound && window.SiteSound.tick(); statIndex = (statIndex + 1) % 2; renderStatPager(); });
+    if (spPrev) spPrev.addEventListener("click", function () { statIndex = (statIndex + 1) % 2; window.SiteSound && window.SiteSound.tabStep(statIndex * 2); renderStatPager(); });
+    if (spNext) spNext.addEventListener("click", function () { statIndex = (statIndex + 1) % 2; window.SiteSound && window.SiteSound.tabStep(statIndex * 2); renderStatPager(); });
 
     const msPrev = document.getElementById("ms-prev");
     const msNext = document.getElementById("ms-next");
-    if (msPrev) msPrev.addEventListener("click", function () { window.SiteSound && window.SiteSound.tick(); milestoneIndex = (milestoneIndex - 1 + DATA.milestones.length) % DATA.milestones.length; renderMilestone(); });
-    if (msNext) msNext.addEventListener("click", function () { window.SiteSound && window.SiteSound.tick(); milestoneIndex = (milestoneIndex + 1) % DATA.milestones.length; renderMilestone(); });
+    if (msPrev) msPrev.addEventListener("click", function () { milestoneIndex = (milestoneIndex - 1 + DATA.milestones.length) % DATA.milestones.length; window.SiteSound && window.SiteSound.tabStep(milestoneIndex); renderMilestone(); });
+    if (msNext) msNext.addEventListener("click", function () { milestoneIndex = (milestoneIndex + 1) % DATA.milestones.length; window.SiteSound && window.SiteSound.tabStep(milestoneIndex); renderMilestone(); });
 
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") closeAllOverlays();
