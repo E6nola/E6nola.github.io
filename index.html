@@ -6,7 +6,8 @@
   <title>Sultan Herawan | Information Systems &amp; Software Portfolio</title>
   <meta name="description" content="Muhammad Sultan Hafidz Herawan, S1 Information Systems undergraduate at FTC UDINUS Semarang. Live ERP, ITSM, accounting, SQL, and ISO 27001 systems portfolio.">
   <meta name="theme-color" content="#d0d0d0">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
+  <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Averia+Serif+Libre:wght@400&family=Hedvig+Letters+Serif:opsz@12..24&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -59,14 +60,21 @@
           <button type="button" id="motion-toggle" class="motion-toggle" aria-pressed="true" aria-label="Toggle scroll motion" title="Toggle animations">
             <span>FX</span>
           </button>
-          <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="false" aria-label="Toggle subtle UI sound effects" title="Enable subtle UI sounds">
-            <svg class="sound-bars" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-              <rect x="2" y="5" width="1.6" height="4"/>
-              <rect x="5.2" y="2.5" width="1.6" height="9"/>
-              <rect x="8.4" y="4" width="1.6" height="6"/>
-              <rect x="11.2" y="5.5" width="1.6" height="3"/>
-            </svg>
-          </button>
+          <div class="sound-control" id="sound-control">
+            <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true" aria-label="Toggle O-Haptics UI sound effects" title="Toggle tactile UI sounds">
+              <svg class="sound-bars" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                <rect x="2" y="5" width="1.6" height="4"/>
+                <rect x="5.2" y="2.5" width="1.6" height="9"/>
+                <rect x="8.4" y="4" width="1.6" height="6"/>
+                <rect x="11.2" y="5.5" width="1.6" height="3"/>
+              </svg>
+            </button>
+            <div id="sound-popover" class="sound-popover" role="region" aria-label="Sound volume" aria-hidden="true">
+              <span class="sound-popover__label">VOL</span>
+              <input type="range" id="sound-volume" class="sound-popover__slider" min="0" max="100" step="2" value="72" aria-label="Haptics volume">
+              <span id="sound-vol-val" class="sound-popover__val">72%</span>
+            </div>
+          </div>
           <button type="button" id="mobile-menu-open" class="mobile-menu-btn" aria-label="Open menu">MENU</button>
         </div>
       </div>
@@ -343,12 +351,18 @@
           <div class="process-steps">
             <article class="process-step">
               <figure class="process-step__media">
-                <div class="parallax-window parallax-window--process" data-parallax>
-                  <div class="parallax-inner">
-                    <img src="assets/media/fishbone-kpi-hero.webp" alt="As-Is vs To-Be and 6M Fishbone root-cause process workbench" loading="lazy">
+                <div class="stage-canvas stage-canvas--light">
+                  <div class="stage-parallax" data-stage-parallax>
+                    <div class="stage-window">
+                      <div class="stage-chrome">
+                        <span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="stage-chrome__url">e6nola.github.io/process-kpi-fishbone-mapper</span>
+                        <span class="stage-chrome__tag">STEP 01</span>
+                      </div>
+                      <img src="assets/media/fishbone-kpi-hero.webp" alt="As-Is vs To-Be and 6M Fishbone root-cause process workbench" loading="lazy">
+                    </div>
                   </div>
                 </div>
-                <figcaption class="process-step__media-bar"><span>As-Is vs To-Be · Fishbone 6M Mapper</span><span>STEP 01</span></figcaption>
               </figure>
               <div class="process-step__body">
                 <div>
@@ -373,9 +387,15 @@
 
               <div class="process-triptych">
                 <div class="triptych-card">
-                  <div class="parallax-window parallax-window--triptych" data-parallax>
-                    <div class="parallax-inner">
-                      <img src="assets/media/sql-sandbox-hero.webp" alt="Normalized relational SQL schema and query sandbox" loading="lazy">
+                  <div class="stage-canvas stage-canvas--light stage-canvas--compact">
+                    <div class="stage-parallax" data-stage-parallax>
+                      <div class="stage-window stage-window--compact">
+                        <div class="stage-chrome stage-chrome--compact">
+                          <span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                          <span class="stage-chrome__url">sql-sandbox · 3NF / ERD</span>
+                        </div>
+                        <img src="assets/media/triptych-data-model.webp" alt="Normalized 3NF relational schema and ERD dictionary view" loading="lazy">
+                      </div>
                     </div>
                   </div>
                   <div class="triptych-card__body">
@@ -384,9 +404,15 @@
                   </div>
                 </div>
                 <div class="triptych-card">
-                  <div class="parallax-window parallax-window--triptych" data-parallax>
-                    <div class="parallax-inner">
-                      <img src="assets/media/accounting-ledger-hero.webp" alt="Double-entry accounting equation and journal posting logic" loading="lazy">
+                  <div class="stage-canvas stage-canvas--light stage-canvas--compact">
+                    <div class="stage-parallax" data-stage-parallax>
+                      <div class="stage-window stage-window--compact">
+                        <div class="stage-chrome stage-chrome--compact">
+                          <span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                          <span class="stage-chrome__url">accounting-ledger · DR = CR</span>
+                        </div>
+                        <img src="assets/media/triptych-business-logic.webp" alt="Double-entry accounting balance equation and trial balance rules" loading="lazy">
+                      </div>
                     </div>
                   </div>
                   <div class="triptych-card__body">
@@ -395,9 +421,15 @@
                   </div>
                 </div>
                 <div class="triptych-card">
-                  <div class="parallax-window parallax-window--triptych" data-parallax>
-                    <div class="parallax-inner">
-                      <img src="assets/media/itsm-desk-hero.webp" alt="DeskPulse ITIL v4 operations dashboard interface" loading="lazy">
+                  <div class="stage-canvas stage-canvas--light stage-canvas--compact">
+                    <div class="stage-parallax" data-stage-parallax>
+                      <div class="stage-window stage-window--compact">
+                        <div class="stage-chrome stage-chrome--compact">
+                          <span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                          <span class="stage-chrome__url">deskpulse · ITIL v4 SLA</span>
+                        </div>
+                        <img src="assets/media/triptych-interface.webp" alt="DeskPulse ITIL v4 SLA posture and live operations dashboard" loading="lazy">
+                      </div>
                     </div>
                   </div>
                   <div class="triptych-card__body">
@@ -412,12 +444,18 @@
 
             <article class="process-step">
               <figure class="process-step__media">
-                <div class="parallax-window parallax-window--process" data-parallax>
-                  <div class="parallax-inner">
-                    <img src="assets/media/qa-matrix-hero.webp" alt="Black-Box EP/BVA and McCabe cyclomatic complexity QA workbench" loading="lazy">
+                <div class="stage-canvas stage-canvas--light">
+                  <div class="stage-parallax" data-stage-parallax>
+                    <div class="stage-window">
+                      <div class="stage-chrome">
+                        <span class="stage-chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="stage-chrome__url">e6nola.github.io/qa-test-matrix-workbench</span>
+                        <span class="stage-chrome__tag">STEP 03</span>
+                      </div>
+                      <img src="assets/media/qa-matrix-hero.webp" alt="Black-Box EP/BVA and McCabe cyclomatic complexity QA workbench" loading="lazy">
+                    </div>
                   </div>
                 </div>
-                <figcaption class="process-step__media-bar"><span>Black-Box EP/BVA · McCabe QA Workbench</span><span>STEP 03</span></figcaption>
               </figure>
               <div class="process-step__body">
                 <div>
@@ -645,23 +683,23 @@
   <!-- Slide-Over Overlays -->
   <div id="drawer-scrim" class="drawer-scrim" aria-hidden="true"></div>
 
-  <aside id="drawer-archive" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-archive-heading" aria-hidden="true">
+  <aside id="drawer-archive" class="drawer" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="drawer-archive-heading" aria-hidden="true">
     <div class="drawer__header">
       <h2 id="drawer-archive-heading" class="drawer__title" data-i18n="drawer_archive_title">Projects &amp; Credentials Archive</h2>
       <button type="button" class="drawer__close" aria-label="Close archive drawer">ESC / CLOSE</button>
     </div>
-    <div id="drawer-archive-body" class="drawer__body"></div>
+    <div id="drawer-archive-body" class="drawer__body" data-lenis-prevent></div>
   </aside>
 
-  <aside id="drawer-contact" class="drawer drawer--narrow" role="dialog" aria-modal="true" aria-labelledby="drawer-contact-heading" aria-hidden="true">
+  <aside id="drawer-contact" class="drawer drawer--narrow" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="drawer-contact-heading" aria-hidden="true">
     <div class="drawer__header">
       <h2 id="drawer-contact-heading" class="drawer__title" data-i18n="drawer_contact_title">Contact &amp; CV Downloads</h2>
       <button type="button" class="drawer__close" aria-label="Close contact drawer">ESC / CLOSE</button>
     </div>
-    <div id="drawer-contact-body" class="drawer__body"></div>
+    <div id="drawer-contact-body" class="drawer__body" data-lenis-prevent></div>
   </aside>
 
-  <div id="mobile-nav" class="mobile-nav" role="dialog" aria-modal="true" aria-label="Mobile navigation" aria-hidden="true">
+  <div id="mobile-nav" class="mobile-nav" data-lenis-prevent role="dialog" aria-modal="true" aria-label="Mobile navigation" aria-hidden="true">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span style="font-family:var(--font-mono);font-size:12px;color:#9a9a9a">SULTAN HERAWAN</span>
       <button type="button" class="drawer__close" style="color:#fff;border-color:rgba(255,255,255,.3)" data-close-overlay>CLOSE</button>
