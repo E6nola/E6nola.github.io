@@ -1,0 +1,106 @@
+/* Golden Ratio (phi = 1.61803398875) Swiss Monochrome Design Tokens
+ * Pure solid surfaces (zero grain), harmonic sqrt(phi)=1.272 type scale, 8px baseline grid
+ */
+
+:root {
+  /* Mathematical Golden Ratio constants */
+  --phi: 1.61803398875;
+  --phi-maj: 61.803%;                          /* 1 / phi */
+  --phi-min: 38.197%;                          /* 1 - 1 / phi = 1 / phi^2 */
+  --phi-rail: clamp(316px, 23.607vw, 412px);   /* 1 / phi^3 rail, never wraps CTAs at 1280px */
+  --rail-hline-y: 152px;                       /* Exact shared Y coordinate: Hero Morph -> Dark -> Work */
+
+  /* 8px Swiss baseline spacing scale */
+  --edge: clamp(20px, 2.22vw, 32px);
+  --quad-pad: clamp(22px, 1.95vw, 28px);
+  --gap: clamp(16px, 1.67vw, 24px);
+  --space-row: clamp(48px, 5vw, 80px);
+  --space-section: clamp(88px, 9.2vw, 144px);
+
+  /* Live scroll-driven Hero crosshair defaults (exact Golden Section Point) */
+  --col-l: 61.803%;
+  --col-r: 38.197%;
+  --row-t: 61.803svh;
+
+  /* Strictly monochrome solid surface hierarchy (zero grain) */
+  --surface-hero: #d0d0d0;
+  --surface-white: #ffffff;
+  --surface-light: #f4f4f4;
+  --surface-light-card: #efefef;
+  --surface-dark: #131313;
+  --surface-dark-elev: #1b1b1b;
+  --surface-dark-card: #1f1f1f;
+  --surface-prefooter: #0d0d0d;
+  --surface-footer: #101010;
+
+  /* WCAG AA verified ink hierarchy */
+  --ink-dark: #111111;
+  --ink-dark-mid: #3a3a3a;
+  --ink-dark-muted: #454545;
+  --ink-white-muted: #595959;
+  --ink-light: #ffffff;
+  --ink-light-mid: #c8c8c8;
+  --ink-light-muted: #9a9a9a;
+
+  /* Hairlines */
+  --line-on-hero: rgba(17, 17, 17, 0.16);
+  --line-on-white: rgba(17, 17, 17, 0.12);
+  --line-on-dark: rgba(255, 255, 255, 0.13);
+  --line-on-dark-strong: rgba(255, 255, 255, 0.24);
+
+  /* Typography stacks */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-tight: "Inter Tight", "Inter", -apple-system, Helvetica, Arial, sans-serif;
+  --font-serif: "Hedvig Letters Serif", Georgia, "Times New Roman", serif;
+  --font-label-serif: "Averia Serif Libre", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Harmonic modular type scale (base 16px, ratio sqrt(phi) = 1.272 & phi = 1.618) */
+  --t-mono: 12px;                                       /* 16 / 1.33 */
+  --t-small: 13.5px;                                    /* UI controls */
+  --t-body: clamp(15px, calc(14.6px + 0.12vw), 16.5px); /* 16px base */
+  --t-subhead: clamp(18px, calc(16px + 0.35vw), 21px);  /* 16 * 1.272 */
+  --t-heading: clamp(23px, calc(20px + 0.55vw), 28px);  /* 16 * 1.618 */
+  --t-display: clamp(32px, calc(24px + 1.35vw), 44px);  /* 26 * 1.618 */
+  --t-hero: clamp(30px, calc(20px + 1.65vw), 46px);     /* Fits 38.197% Golden right col cleanly */
+
+  /* Motion physics */
+  --ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 0.16s;
+  --dur-enter: 0.24s;
+  --dur-move: 0.45s;
+  --dur-slow: 0.72s;
+
+  --sel-bg: #111111;
+  --sel-fg: #ffffff;
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --edge: clamp(16px, 4.2vw, 24px);
+    --quad-pad: 18px;
+    --gap: 16px;
+    --space-section: clamp(64px, 12vw, 96px);
+  }
+}
+
+.surface-dark,
+.surface-prefooter,
+.surface-footer {
+  --sel-bg: #ffffff;
+  --sel-fg: #111111;
+}
+
+::selection {
+  background-color: var(--sel-bg);
+  color: var(--sel-fg);
+}
+
+html[data-motion="reduced"] {
+  --dur-fast: 0.01ms;
+  --dur-enter: 0.01ms;
+  --dur-move: 0.01ms;
+  --dur-slow: 0.01ms;
+}
